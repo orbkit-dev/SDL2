@@ -88,7 +88,14 @@ say "5. sdl2-config, the autotools-era entry point some build systems still call
 sc_cflags="$("$PREFIX/bin/sdl2-config" --cflags)"
 sc_libs="$("$PREFIX/bin/sdl2-config" --static-libs)"
 printf '   --cflags:      %s\n   --static-libs: %s\n' "$sc_cflags" "$sc_libs"
-[ "$("$PREFIX/bin/sdl2-config" --prefix)" = "$PREFIX" ] || bad "sdl2-config --prefix is not $PREFIX"
+# ⚠ COMPARE RESOLVED PATHS, NOT THE STRINGS. sdl2-config answers with `dirname $0` walked up, so
+# on macOS it reports /private/var/folders/... where mktemp handed this script /var/folders/... - the
+# two are the same directory through a system symlink (/var -> /private/var). Compared as strings the
+# check failed on a package that is entirely correct, which is the same class of mistake as taking
+# ${OO_PS4_TOOLCHAIN}/.. through a symlinked SDK directory.
+_resolve(){ ( cd "$1" 2>/dev/null && pwd -P ) || printf '%s' "$1"; }
+[ "$(_resolve "$("$PREFIX/bin/sdl2-config" --prefix)")" = "$(_resolve "$PREFIX")" ] \
+  || bad "sdl2-config --prefix is $("$PREFIX/bin/sdl2-config" --prefix), not $PREFIX"
 for d in SDL_ORBIS_ENABLE_AUDIO SDL_ORBIS_ENABLE_JOYSTICK SDL_ORBIS_ENABLE_VIDEO; do
   case "$sc_cflags" in *"-D$d="*) ;; *) bad "sdl2-config --cflags has no -D$d" ;; esac
 done
