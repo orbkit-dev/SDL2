@@ -50,8 +50,15 @@ option(SDL_ORBIS_VIDEO    "build src/video/orbis (Mesa EGL) instead of dummy vid
 
 # Mesa's include/ carries the EGL, GL, GLES2 and KHR headers the console's GL stack is built from.
 # SDL vendors its own copies under src/video/khronos, which are enough to compile the driver, but a
-# game links against Mesa - so where a checkout is available its headers go first and the library is
+# game links against Mesa - so where Mesa's headers are available they go first and the library is
 # compiled against the same declarations it will be linked to.
+#
+# ⚠ THE PORTLIB IS ASKED BEFORE THE CHECKOUT, SINCE 2026-09-20. find_package(OrbisMesa) answers with
+# the include/ tree that the installed libEGL.a was itself compiled from, which is a stronger claim
+# than "whatever is in some mesa-ps4 checkout" - and it means that building libSDL2.a needs no Mesa
+# variable either, just the portlibs prefix that ps4-openorbis.cmake already resolves on its own.
+find_package(OrbisMesa QUIET)
+
 set(ORBIS_MESA_SRC "$ENV{ORBIS_MESA_SRC}" CACHE PATH "mesa-ps4 source checkout (for its include/)")
 if(NOT ORBIS_MESA_SRC AND DEFINED ENV{ORBIS_MESA_DIR})
   set(ORBIS_MESA_SRC "$ENV{ORBIS_MESA_DIR}")
@@ -130,13 +137,17 @@ target_include_directories(SDL2-static
           "$<INSTALL_INTERFACE:include>"
           "$<INSTALL_INTERFACE:include/SDL2>"
   PRIVATE "${SDL_DIR}/src" "${SDL_DIR}/src/video/khronos")
-if(ORBIS_MESA_SRC AND EXISTS "${ORBIS_MESA_SRC}/include/EGL/egl.h")
-  # -I is searched ahead of every -isystem the toolchain file adds, including the SDK's include
-  # directory, which carries Piglet's own EGL and GLES2 headers.
+# -I is searched ahead of every -isystem the toolchain file adds, including the SDK's include
+# directory, which carries Piglet's own EGL and GLES2 headers - a different GL stack.
+if(OrbisMesa_FOUND AND EXISTS "${OrbisMesa_INCLUDE_DIR}/EGL/egl.h")
+  target_include_directories(SDL2-static BEFORE PRIVATE "${OrbisMesa_INCLUDE_DIR}")
+  message(STATUS "SDL2/orbis: EGL headers from the OrbisMesa portlib, ${OrbisMesa_INCLUDE_DIR}")
+elseif(ORBIS_MESA_SRC AND EXISTS "${ORBIS_MESA_SRC}/include/EGL/egl.h")
   target_include_directories(SDL2-static BEFORE PRIVATE "${ORBIS_MESA_SRC}/include")
   message(STATUS "SDL2/orbis: EGL headers from ${ORBIS_MESA_SRC}/include")
 else()
-  message(STATUS "SDL2/orbis: EGL headers from SDL's own src/video/khronos (no ORBIS_MESA_SRC)")
+  message(STATUS "SDL2/orbis: EGL headers from SDL's own src/video/khronos "
+                 "(no OrbisMesa package and no ORBIS_MESA_SRC)")
 endif()
 
 # PUBLIC: SDL_config_orbis.h reads these, so a consumer TU that includes SDL.h has to be given the
@@ -181,9 +192,20 @@ if(SDL_ORBIS_JOYSTICK)
   list(APPEND SDL_ORBIS_SCE_LIBS -lScePad -lSceUserService)
 endif()
 if(SDL_ORBIS_VIDEO)
-  # The GL stack itself (Mesa's libEGL.a, libgallium, RADV) is the title's link line, not SDL's:
-  # it has to be one --start-group with --whole-archive on the ICD, which only the executable can
-  # arrange. libSceVideoOut and libSceGnmDriver are what Mesa's wsi_orbis calls.
+  # ⚠ THE GL STACK ITSELF IS NO LONGER LEFT TO THE TITLE, SINCE 2026-09-20. It used to say here that
+  # Mesa's archive group "has to be one --start-group with --whole-archive on the ICD, which only the
+  # executable can arrange" - and the second half of that was simply wrong. An INTERFACE IMPORTED
+  # target arranges it perfectly well; the group lands in <LINK_LIBRARIES> after the consumer's own
+  # objects, which is where it belongs. What was true is that no PACKAGE supplied it, so the archives
+  # could only come from a build-tree path a title wrote out by hand. OrbisMesa is that package now,
+  # and the block at the bottom of this file makes SDL2's own package depend on it: a consumer gets
+  # the GL stack from find_package(SDL2) and names no archive at all.
+  #
+  # These two stay here because they are SDL's own, not Mesa's: sceSystemServiceGetStatus and
+  # sceSystemServiceReceiveEvent are called by src/video/orbis, and libSceVideoOut is called by both
+  # SDL and Mesa's wsi_orbis. (OrbisMesa::GL carries -lSceVideoOut and -lSceGnmDriver itself, for the
+  # 27 sceGnm*/sceVideoOut* symbols libvulkan_radeon.a imports; a stub named twice on a link line is
+  # free, a stub named nowhere is an undefined symbol at the final link of a title.)
   list(APPEND SDL_ORBIS_SCE_LIBS -lSceVideoOut -lSceGnmDriver -lSceSystemService)
 endif()
 if(SDL_ORBIS_SCE_LIBS)
@@ -299,7 +321,87 @@ if(SDL_ORBIS_INSTALL)
   file(GLOB SDL_PUBLIC_HEADERS "${SDL_DIR}/include/*.h")
   install(FILES ${SDL_PUBLIC_HEADERS} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/SDL2")
 
-  configure_package_config_file("${SDL_DIR}/SDL2Config.cmake.in"
+  # ------------------------------------------------------------------ THE GL STACK, VIA OrbisMesa
+  #
+  # ⚠ THIS IS WHAT MAKES find_package(SDL2) ENOUGH, AND WHY IT IS AN APPENDED BLOCK RATHER THAN AN
+  # EDIT TO UPSTREAM'S TEMPLATE. Measured with lld --why-extract, 2026-09-19: SDL_assert.c.obj
+  # references SDL_ExitProcess, which extracts SDL.c.obj, which references SDL_VideoInit, which
+  # extracts SDL_video.c.obj, whose bootstrap array names ORBIS_bootstrap - so calling ANY SDL
+  # function, SDL_strlcpy included, ends at ~30 undefined egl* symbols. With SDL_ORBIS_VIDEO=ON there
+  # is no such thing as a consumer that does not need Mesa. Until 2026-09-20 no package supplied it and
+  # this one told the caller so; now mesa-ps4's build-support/orbis/portlib does, and SDL2's package
+  # depends on it the way any package depends on another.
+  #
+  # The block is APPENDED to upstream's SDL2Config.cmake.in in the BUILD directory, and upstream's file
+  # on disk is not touched. The reason is the one the header of this file gives for the whole fork:
+  # every line this port adds to an upstream file is a line re-applied on every rebase onto a later
+  # release-2.x tag, and these thirty would be the largest of them. The anchor is @PACKAGE_INIT@, which
+  # every configure_package_config_file template has by definition - and if a future SDL2 drops it, the
+  # check below refuses to configure rather than silently installing a package with no Mesa dependency
+  # in it, which would link and then fail at a stranger's link line with no clue attached.
+  file(READ "${SDL_DIR}/SDL2Config.cmake.in" _sdl_config_template)
+  if(NOT _sdl_config_template MATCHES "@PACKAGE_INIT@")
+    message(FATAL_ERROR
+      "${SDL_DIR}/SDL2Config.cmake.in has no @PACKAGE_INIT@ in it, so it is not the "
+      "configure_package_config_file template this port appends the OrbisMesa dependency to. Rebasing "
+      "onto a tag that changed that file means re-reading the block below against the new one; it may "
+      "not be dropped, because with SDL_ORBIS_VIDEO=ON every consumer of this package needs Mesa's "
+      "archive group and nothing else in the package would say so.")
+  endif()
+  string(APPEND _sdl_config_template "
+# ================================================================================================
+# APPENDED BY SDL2/orbis/CMakeLists.txt - not upstream's. The PS4 GL stack.
+#
+# With the orbis video driver compiled in, SDL_video.c's bootstrap array names ORBIS_bootstrap, and
+# reaching any SDL function at all reaches it: measured with lld --why-extract,
+# SDL_assert.c.obj -> SDL.c.obj -> SDL_video.c.obj -> ~30 undefined egl* symbols. Those live in Mesa's
+# libEGL.a, which only links as part of one --start-group with --whole-archive on the ICD. The
+# OrbisMesa portlib package carries exactly that group on OrbisMesa::GL, so this is an ordinary
+# package dependency and a consumer writes find_package(SDL2) and nothing else.
+# ================================================================================================
+set(SDL2_ORBIS_ENABLE_VIDEO @SDL_ORBIS_ENABLE_VIDEO@)
+option(SDL2_ORBIS_NO_GL_STACK
+       \"do not require the OrbisMesa package; the consumer supplies Mesa's archive group itself\" OFF)
+if(SDL2_ORBIS_ENABLE_VIDEO AND NOT SDL2_ORBIS_NO_GL_STACK)
+  # ⚠ CMAKE_FIND_PACKAGE_NAME IS SAVED AND RESTORED BY HAND, which is the one thing find_dependency()
+  # would have done for us. It is not used here because its failure message is generic - \"SDL2 could
+  # not be found because dependency OrbisMesa could not be found\" - and the whole value of this block
+  # is the diagnosis below, which names what is missing, why it is needed and the three ways out.
+  set(_sdl2_orbis_saved_fpn \"\${CMAKE_FIND_PACKAGE_NAME}\")
+  find_package(OrbisMesa QUIET)
+  set(CMAKE_FIND_PACKAGE_NAME \"\${_sdl2_orbis_saved_fpn}\")
+  unset(_sdl2_orbis_saved_fpn)
+
+  if(OrbisMesa_FOUND)
+    if(TARGET SDL2::SDL2-static)
+      set_property(TARGET SDL2::SDL2-static APPEND PROPERTY INTERFACE_LINK_LIBRARIES OrbisMesa::GL)
+    endif()
+    if(TARGET SDL2::SDL2 AND NOT TARGET SDL2::SDL2-static)
+      set_property(TARGET SDL2::SDL2 APPEND PROPERTY INTERFACE_LINK_LIBRARIES OrbisMesa::GL)
+    endif()
+    list(APPEND SDL2_STATIC_PRIVATE_LIBS OrbisMesa::GL)
+  else()
+    # ⚠ A REFUSAL WITH A DIAGNOSIS, NOT A LINK THAT FAILS LATER. Without this the consumer configures
+    # cleanly and dies at its own link line on thirty undefined egl* symbols, in a project that never
+    # mentioned EGL.
+    set(SDL2_FOUND FALSE)
+    set(SDL2_NOT_FOUND_MESSAGE
+        \"this SDL2 was built with the orbis video driver (SDL_ORBIS_ENABLE_VIDEO=1), so every \"
+        \"executable that calls any SDL function needs Mesa's EGL/GLES/gallium archive group - \"
+        \"SDL_video.c's bootstrap array names ORBIS_bootstrap and reaching SDL_strlcpy reaches it. \"
+        \"That group is supplied by the OrbisMesa portlib package, which is not installed in this \"
+        \"prefix. Either install it into the same portlibs prefix:\\n\"
+        \"    cmake -S <mesa-ps4>/build-support/orbis/portlib -B build-mesa-portlib \\\\\\n\"
+        \"          -DCMAKE_TOOLCHAIN_FILE=\\\$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake\\n\"
+        \"    cmake --install build-mesa-portlib\\n\"
+        \"or build SDL2 with -DSDL_ORBIS_VIDEO=OFF, or - if you link Mesa's archive group yourself, \"
+        \"the way RetroArch's Makefile.orbis does - configure with -DSDL2_ORBIS_NO_GL_STACK=ON.\")
+  endif()
+endif()
+")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/SDL2Config.cmake.in" "${_sdl_config_template}")
+
+  configure_package_config_file("${CMAKE_CURRENT_BINARY_DIR}/SDL2Config.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/SDL2Config.cmake"
     PATH_VARS CMAKE_INSTALL_PREFIX CMAKE_INSTALL_FULL_BINDIR CMAKE_INSTALL_FULL_INCLUDEDIR
               CMAKE_INSTALL_FULL_LIBDIR
@@ -339,7 +441,20 @@ if(SDL_ORBIS_INSTALL)
   set(ENABLE_SHARED_TRUE  "#")
   set(ENABLE_SHARED_FALSE "")
   set(PKGCONFIG_LIBS_PRIV "")
-  set(PKGCONFIG_DEPENDS   "")
+  # ⚠ THE pkg-config HALF OF THE SAME DEPENDENCY, and it has to be said separately because a
+  # pkg-config consumer never reads the CMake package. Requires.private rather than Requires because
+  # Mesa is a static link-time dependency and nothing in SDL's public headers comes from it, which is
+  # exactly what --static is for: `pkg-config --libs sdl2` prints -lSDL2 and the Sce stubs,
+  # `pkg-config --static --libs sdl2` prints those plus orbis-mesa-gl's archive group.
+  #
+  # ⚠ AND IT MAKES sdl2.pc REFUSE RATHER THAN MISLEAD when the Mesa portlib is absent: pkg-config
+  # reports "Package 'orbis-mesa-gl' required by 'sdl2' not found", which is the same diagnosis the
+  # CMake side gives, in the same situation, to the other audience.
+  if(SDL_ORBIS_VIDEO)
+    set(PKGCONFIG_DEPENDS "orbis-mesa-gl")
+  else()
+    set(PKGCONFIG_DEPENDS "")
+  endif()
   set(SDL_RLD_FLAGS       "")
   set(SDL_LIBS            "-lSDL2")
   string(REPLACE ";" " " SDL_STATIC_LIBS "${SDL_ORBIS_SCE_LIBS}")

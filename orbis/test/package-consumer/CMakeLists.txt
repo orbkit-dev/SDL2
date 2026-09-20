@@ -30,36 +30,26 @@ add_executable(consumer_vars main.c)
 target_include_directories(consumer_vars PRIVATE ${SDL2_INCLUDE_DIRS})
 target_link_libraries(consumer_vars PRIVATE ${SDL2_LIBRARIES})
 
-# ⚠ THE PACKAGE DOES NOT CARRY THE GL STACK, AND WITH SDL_ORBIS_VIDEO=ON EVERY EXECUTABLE NEEDS IT.
+# ⚠ WITH SDL_ORBIS_VIDEO=ON EVERY EXECUTABLE NEEDS THE GL STACK, AND THE PACKAGE NOW CARRIES IT.
 # Measured with lld's --why-extract, 2026-09-19: SDL_assert.c.obj references SDL_ExitProcess, which
 # extracts SDL.c.obj, which references SDL_VideoInit, which extracts SDL_video.c.obj, whose bootstrap
 # array names ORBIS_bootstrap - so calling ANY SDL function, even SDL_strlcpy, ends at ~30 undefined
-# egl* symbols. They live in Mesa's libEGL.a, and Mesa has no package: its archives have to be one
-# --start-group with --whole-archive on the ICD, which only the executable can arrange, so SDL's
-# INTERFACE_LINK_LIBRARIES carries the six Sce import stubs and deliberately not this.
+# egl* symbols. They live in Mesa's libEGL.a, which only links as one --start-group with
+# --whole-archive on the ICD.
 #
-# The recipe below is sonic3air's (Oxygen/sonic3air/build/_ps4/CMakeLists.txt:311) and is here to
-# prove the package links in the situation a real title is in - not to test Mesa. Without a Mesa
-# build these three executables cannot link, and the test says so rather than passing quietly.
-if(NOT ORBIS_MESA_BUILD AND DEFINED ENV{ORBIS_MESA_BUILD})
-  set(ORBIS_MESA_BUILD "$ENV{ORBIS_MESA_BUILD}")
-endif()
-file(GLOB _mesa_gallium "${ORBIS_MESA_BUILD}/src/gallium/targets/dri/libgallium-*.a")
-file(GLOB _mesa_zlib    "${ORBIS_MESA_BUILD}/subprojects/zlib-*/libz.a")
-set(_mesa_radv "${ORBIS_MESA_BUILD}/src/amd/vulkan/libvulkan_radeon.a")
-if(_mesa_gallium AND EXISTS "${_mesa_radv}" AND EXISTS "${ORBIS_MESA_BUILD}/src/egl/libEGL.a")
-  set(_gl "SHELL:-Wl,--start-group ${ORBIS_MESA_BUILD}/src/egl/libEGL.a ${ORBIS_MESA_BUILD}/src/mesa/glapi/es2api/libGLESv2.a ${ORBIS_MESA_BUILD}/src/mesa/glapi/es1api/libGLESv1_CM.a ${_mesa_gallium} -Wl,--whole-archive ${_mesa_radv} -Wl,--no-whole-archive ${_mesa_zlib} -Wl,--end-group")
-  foreach(_t consumer_alias consumer_static consumer_vars)
-    target_link_options(${_t} PRIVATE "${_gl}" "SHELL:-Wl,--allow-multiple-definition")
-  endforeach()
-  message(STATUS "consumer: GL stack from ${ORBIS_MESA_BUILD}")
-else()
-  message(FATAL_ERROR
-    "no Mesa archives under ORBIS_MESA_BUILD='${ORBIS_MESA_BUILD}' (libEGL.a, libGLESv2.a, "
-    "libgallium-*.a, libvulkan_radeon.a). With SDL_ORBIS_VIDEO=ON nothing that calls an SDL "
-    "function can link without them; pass -DORBIS_MESA_BUILD=<mesa build> or build with "
-    "-DSDL_ORBIS_VIDEO=OFF.")
-endif()
+# ⚠ AND THAT GROUP IS NOT IN THIS FILE ANY MORE, WHICH IS WHAT CHANGED ON 2026-09-20. It used to be
+# here: thirteen items copied out of sonic3air's _ps4 CMakeLists, a glob of libgallium-*.a, a path into
+# a Mesa build tree, and a FATAL_ERROR when ORBIS_MESA_BUILD was unset - all of it in the one file
+# whose entire purpose is to contain nothing of the sort. The comment beside it said the group was
+# something "only the executable can arrange", and the real reason was narrower: no PACKAGE supplied
+# it. mesa-ps4's build-support/orbis/portlib now does, SDL2Config.cmake does find_package(OrbisMesa)
+# and appends OrbisMesa::GL to SDL2::SDL2-static's link interface, and the three executables above
+# link with Mesa named nowhere in this directory and no Mesa variable set on the command line.
+#
+# If the OrbisMesa package is absent from the prefix, the find_package(SDL2 REQUIRED) above refuses
+# with SDL2's own diagnosis - what is missing, why it is needed, and the three ways out. That is the
+# refusal that used to be here, moved to where the knowledge is; run-package-test.sh step 6 builds a
+# prefix with SDL2 and no Mesa in it to check that it still fires.
 
 message(STATUS "consumer: SDL2_VERSION=${SDL2_VERSION} SDL2_PREFIX=${SDL2_PREFIX}")
 message(STATUS "consumer: SDL2_INCLUDE_DIRS=${SDL2_INCLUDE_DIRS}")
@@ -69,3 +59,12 @@ get_target_property(_loc  SDL2::SDL2-static LOCATION)
 message(STATUS "consumer: INTERFACE_COMPILE_DEFINITIONS=${_defs}")
 message(STATUS "consumer: INTERFACE_LINK_LIBRARIES=${_libs}")
 message(STATUS "consumer: archive=${_loc}")
+# ⚠ PRINTED SO THE TEST CAN ASSERT IT CAME THROUGH SDL2, NOT THROUGH THIS FILE. Nothing here calls
+# find_package(OrbisMesa); if this target exists it is because SDL2Config.cmake found it.
+if(TARGET OrbisMesa::GL)
+  get_target_property(_gl OrbisMesa::GL INTERFACE_LINK_LIBRARIES)
+  message(STATUS "consumer: OrbisMesa came through SDL2's own package, version ${OrbisMesa_VERSION_STRING}")
+  message(STATUS "consumer: OrbisMesa::GL=${_gl}")
+else()
+  message(STATUS "consumer: no OrbisMesa::GL target")
+endif()
