@@ -192,6 +192,15 @@ elif command -v pkg-config >/dev/null; then
   done
   case "$pc_cflags" in *"$PREFIX"*) ;; *) bad "sdl2.pc Cflags does not resolve into $PREFIX" ;; esac
   case "$pc_libs"   in *"$PREFIX"*) ;; *) bad "sdl2.pc Libs does not resolve into $PREFIX" ;; esac
+  # ⚠ PLAIN --libs MUST CARRY THE GL STACK, and asserting it is the only way this class of defect is
+  # visible from here. There is no shared libSDL2, so every consumer is a static consumer - but most
+  # will never pass --static, because on every other platform they do not have to. With
+  # Requires.private the group appeared only under --static, and an autotools or meson build
+  # configured clean and died with about thirty undefined egl* at link, which no check here saw.
+  case "$pc_libs" in
+    *libvulkan_radeon.a*|*orbis-mesa*|*libEGL.a*) ;;
+    *) bad "pkg-config --libs sdl2 carries no Mesa archive group: $pc_libs" ;;
+  esac
 else
   echo "   pkg-config absent; skipped"
 fi

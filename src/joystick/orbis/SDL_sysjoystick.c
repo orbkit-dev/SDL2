@@ -196,7 +196,18 @@ static int ORBISPAD_JoystickInit(void)
             }
         }
 
-        orbis_pad_lib_up = SDL_TRUE;
+        /* ⚠ LATCH ONLY WHAT ACTUALLY CAME UP. scePadInit()'s result used to be logged and discarded
+         * while this flag was set regardless, so one transient failure silenced pads for the whole
+         * process: the branch above never runs again, and this platform does not hand a handle back
+         * once it is spent, so there is nothing to retry into either. A refusal that repeats is
+         * better than a refusal that latches - SDL calls this on every joystick subsystem init, and
+         * the second call is exactly when a pad that was not ready the first time shows up. */
+        if (pad_rc >= 0) {
+            orbis_pad_lib_up = SDL_TRUE;
+        } else {
+            ORBISPAD_Log("init: scePadInit refused (0x%08x); leaving the subsystem closed so a later "
+                         "init can try again", (unsigned)pad_rc);
+        }
     }
 
     for (i = 0; i < orbis_num_pads; i++) {

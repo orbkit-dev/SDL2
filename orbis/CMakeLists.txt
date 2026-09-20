@@ -442,10 +442,17 @@ endif()
   set(ENABLE_SHARED_FALSE "")
   set(PKGCONFIG_LIBS_PRIV "")
   # ⚠ THE pkg-config HALF OF THE SAME DEPENDENCY, and it has to be said separately because a
-  # pkg-config consumer never reads the CMake package. Requires.private rather than Requires because
-  # Mesa is a static link-time dependency and nothing in SDL's public headers comes from it, which is
-  # exactly what --static is for: `pkg-config --libs sdl2` prints -lSDL2 and the Sce stubs,
-  # `pkg-config --static --libs sdl2` prints those plus orbis-mesa-gl's archive group.
+  # pkg-config consumer never reads the CMake package.
+  #
+  # ⚠ AND IT IS `Requires:`, NOT `Requires.private:`, BECAUSE THERE IS NO SHARED libSDL2 HERE. The
+  # private form is right when a shared library resolves its own dependencies at load time, so a
+  # consumer linking against it needs them only with --static. This target is a static archive and
+  # nothing else exists: every consumer is a static consumer, and most of them will never pass
+  # --static because on every other platform they do not have to. MEASURED 2026-09-20 with the
+  # private form: `pkg-config --libs sdl2` printed -lSDL2 and the Sce stubs and NO archive group, and
+  # `sdl2-config --static-libs` printed it without the group either - so an autotools or meson build
+  # configured clean and died with about thirty undefined egl* at link. That is the same failure the
+  # CMake side refuses outright, arriving at the one audience that cannot see the refusal.
   #
   # ⚠ AND IT MAKES sdl2.pc REFUSE RATHER THAN MISLEAD when the Mesa portlib is absent: pkg-config
   # reports "Package 'orbis-mesa-gl' required by 'sdl2' not found", which is the same diagnosis the
@@ -463,6 +470,24 @@ endif()
 -DSDL_ORBIS_ENABLE_VIDEO=${SDL_ORBIS_ENABLE_VIDEO}")
 
   configure_file("${SDL_DIR}/sdl2.pc.in"      "${CMAKE_CURRENT_BINARY_DIR}/sdl2.pc"      @ONLY)
+  # ⚠ REWRITTEN AFTER CONFIGURING RATHER THAN BY EDITING sdl2.pc.in, which is upstream's file. One
+  # line of divergence in a template we would have to re-merge on every tag buys nothing over a
+  # substitution here, and this fork's whole argument is that its upstream diff stays small enough to
+  # rebase. The line is asserted rather than assumed: if upstream ever renames the field, this fails
+  # loudly at configure time instead of shipping a .pc that silently drops the GL stack again.
+  if(SDL_ORBIS_VIDEO)
+    file(READ "${CMAKE_CURRENT_BINARY_DIR}/sdl2.pc" _sdl_pc)
+    if(NOT _sdl_pc MATCHES "Requires\\.private:[ \t]*orbis-mesa-gl")
+      message(FATAL_ERROR
+        "SDL2/orbis: sdl2.pc has no 'Requires.private: orbis-mesa-gl' line to promote. "
+        "upstream's sdl2.pc.in changed shape; fix this block rather than shipping a .pc "
+        "whose --libs omits the Mesa archive group.")
+    endif()
+    string(REGEX REPLACE "Requires\\.private:[ \t]*orbis-mesa-gl" "Requires: orbis-mesa-gl"
+           _sdl_pc "${_sdl_pc}")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sdl2.pc" "${_sdl_pc}")
+    unset(_sdl_pc)
+  endif()
   configure_file("${SDL_DIR}/sdl2-config.in"  "${CMAKE_CURRENT_BINARY_DIR}/sdl2-config"  @ONLY)
   install(FILES    "${CMAKE_CURRENT_BINARY_DIR}/sdl2.pc"
           DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
