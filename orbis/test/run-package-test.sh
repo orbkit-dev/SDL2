@@ -106,16 +106,40 @@ cp "$HERE/package-consumer/CMakeLists.txt" "$HERE/package-consumer/main.c" "$CON
 # passed the Mesa build tree to a consumer that then wrote out a thirteen-item archive group by hand.
 # The only thing it is told now is where the portlibs prefix is - the same one variable a stranger's
 # build gets from the toolchain file without being told anything at all.
-cmake -S "$CONSUMER" -B "$WORKDIR/consumer-build" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+# ⚠ WITHOUT THE MESA PORTLIB THE REFUSAL IS THIS STEP'S PASS, AND SAYING SO IS THE FIX. Step 1
+# already prints "the consumer is expected to be refused" when ORBIS_MESA_SRC is unset; this block
+# then called bad() on exactly that refusal and the whole run ended FAIL - a script announcing an
+# expectation and then failing when it came true. MEASURED 2026-09-20 with ORBIS_MESA_SRC removed
+# from the environment: "!! find_package(SDL2) failed" and three "was not produced", on a package
+# that is correct. A test that cannot tell its expected outcome from a defect teaches nobody
+# anything, and this one is the gate on a portlib a stranger is meant to rely on.
+if cmake -S "$CONSUMER" -B "$WORKDIR/consumer-build" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
       -DORBIS_PORTLIBS_DIR="$PREFIX" \
-      >"$WORKDIR/consumer-configure.log" 2>&1 \
-  || { tail -30 "$WORKDIR/consumer-configure.log" >&2; bad "find_package(SDL2) failed"; }
+      >"$WORKDIR/consumer-configure.log" 2>&1; then
+  consumer_configured=yes
+else
+  consumer_configured=no
+fi
 grep -E "^-- consumer:" "$WORKDIR/consumer-configure.log" || true
-cmake --build "$WORKDIR/consumer-build" >"$WORKDIR/consumer-build.log" 2>&1 \
-  || { tail -30 "$WORKDIR/consumer-build.log" >&2; bad "the consumer did not compile and link"; }
-for exe in consumer_alias consumer_static consumer_vars; do
-  [ -f "$WORKDIR/consumer-build/$exe" ] || bad "$exe was not produced"
-done
+if [ -z "$MESAPORTLIB" ]; then
+  # The GL stack is genuinely absent, so a refusal is correct and a success would be the bug.
+  if [ "$consumer_configured" = yes ]; then
+    bad "find_package(SDL2) succeeded with no Mesa in the prefix - the refusal is missing"
+  else
+    grep -qE 'OrbisMesa|SDL_ORBIS_VIDEO=OFF' "$WORKDIR/consumer-configure.log" \
+      && echo "   refused, and the message names the portlib and the opt-out - as intended" \
+      || bad "refused, but the message explains nothing: $(tail -1 "$WORKDIR/consumer-configure.log")"
+  fi
+  echo "   no GL stack in this prefix; steps that need a linked consumer are skipped"
+else
+  [ "$consumer_configured" = yes ] \
+    || { tail -30 "$WORKDIR/consumer-configure.log" >&2; bad "find_package(SDL2) failed"; }
+  cmake --build "$WORKDIR/consumer-build" >"$WORKDIR/consumer-build.log" 2>&1 \
+    || { tail -30 "$WORKDIR/consumer-build.log" >&2; bad "the consumer did not compile and link"; }
+  for exe in consumer_alias consumer_static consumer_vars; do
+    [ -f "$WORKDIR/consumer-build/$exe" ] || bad "$exe was not produced"
+  done
+fi
 if [ -n "$MESAPORTLIB" ]; then
   # ⚠ THE GL STACK MUST HAVE ARRIVED THROUGH SDL2'S PACKAGE, and the consumer's CMakeLists.txt is where
   # that is proved by absence - it contains no find_package(OrbisMesa) and no archive. Asserting the
@@ -139,7 +163,27 @@ if [ -n "$MESAPORTLIB" ]; then
 fi
 
 say "4. pkg-config, with PKG_CONFIG_LIBDIR pointed at the prefix"
-if command -v pkg-config >/dev/null; then
+# ⚠ AND THE SAME EXPECTED FAILURE ONE STEP LOWER. sdl2.pc carries `Requires.private: orbis-mesa-gl`,
+# so with no Mesa in the prefix pkg-config correctly refuses - "Package 'orbis-mesa-gl', required by
+# 'sdl2', not found" - and under `set -e` that ended the whole run with no verdict printed at all.
+# MEASURED 2026-09-20: the script stopped inside step 4 and neither PASS nor FAIL was reached, which
+# is worse than a red result because nothing says what happened.
+if command -v pkg-config >/dev/null && [ -z "$MESAPORTLIB" ]; then
+  if PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" pkg-config --exists sdl2 2>/dev/null; then
+    bad "sdl2.pc resolves with no Mesa in the prefix - Requires.private is missing"
+  else
+    # ⚠ READ THE DIAGNOSIS OUT OF THE FILE, NOT OUT OF pkg-config's EXIT PATH. Which stream and
+    # which wording pkg-config uses for a missing Requires.private differs between pkg-config and
+    # pkgconf and between versions, so asserting on its message tests the tool rather than our
+    # package. MEASURED 2026-09-20: --print-errors --libs printed nothing that contained the name,
+    # and the check reported a defect in a .pc file that is correct. What must be true is that
+    # sdl2.pc declares the requirement at all.
+    _pc="$PREFIX/lib/pkgconfig/sdl2.pc"
+    grep -qE '^Requires(\.private)?:.*orbis-mesa-gl' "$_pc" \
+      && echo "   refused, and sdl2.pc names orbis-mesa-gl as the requirement - as intended" \
+      || bad "sdl2.pc does not declare orbis-mesa-gl: $(grep -E '^Requires' "$_pc" || echo 'no Requires line at all')"
+  fi
+elif command -v pkg-config >/dev/null; then
   pc_cflags="$(PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" pkg-config --cflags sdl2)"
   pc_libs="$(PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" pkg-config --libs sdl2)"
   printf '   --cflags: %s\n   --libs:   %s\n' "$pc_cflags" "$pc_libs"
