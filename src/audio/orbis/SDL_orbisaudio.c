@@ -61,7 +61,7 @@
 #include <orbis/AudioOut.h>
 #include <orbis/UserService.h>
 
-/* orbis-compat: routed to the UDP netlog once ps4_app_init() has run. */
+/* orbis-compat: routed to the log file on /data once ps4_app_init() has run. */
 #include <orbis_log.h>
 
 /* libkernel; microseconds. Declared here rather than through <orbis/libkernel.h>,
