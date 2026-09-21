@@ -1,7 +1,7 @@
-# SDL2 for the PlayStation 4 (OpenOrbis toolchain) - libSDL2.a with the orbis video, joystick and
+# SDL2 for the PlayStation 4 (orbsdk) - libSDL2.a with the orbis video, joystick and
 # audio drivers.
 #
-#   cmake -S <sdl2>/orbis -B build -DCMAKE_TOOLCHAIN_FILE=$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake
+#   cmake -S <sdl2>/orbis -B build -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake
 #   cmake --build build
 #
 # or, from a game's build:
@@ -12,13 +12,13 @@
 # or - the way a project that has never heard of this fork consumes it - install it once as a portlib
 # and let find_package() do the rest:
 #
-#   cmake --install build          # into ORBIS_PORTLIBS_DIR; see THE PORTLIB PACKAGE at the bottom
+#   cmake --install build          # into orbsdk's portlibs prefix; <orbsdk>/tools/orbis-portlib.sh build sdl2
 #   ... and in the other project:  find_package(SDL2 REQUIRED)
 #                                  target_link_libraries(mygame PRIVATE SDL2::SDL2)
 #
 # ⚠ THIS EXISTS INSTEAD OF A PATCH TO SDL'S OWN CMakeLists.txt, AND THAT IS THE POINT OF THE FORK.
 # Upstream's build keys every decision off CMAKE_SYSTEM_NAME, and this target is Generic with an
-# x86_64-pc-freebsd12-elf triple over musl headers - an arm that would be several hundred lines in a
+# x86_64-unknown-freebsd11 triple over musl headers - an arm that would be several hundred lines in a
 # 150 KiB file and a merge conflict on every rebase. Ten upstream files carry 39 lines between them
 # (three bootstrap arrays, three extern declarations, one controller mapping, the config selector,
 # two static-EGL conditionals and one errno guard); everything else this port needs is in files that
@@ -38,7 +38,7 @@ project(SDL2_orbis C)
 
 if(NOT PS4)
   message(FATAL_ERROR
-    "configure with -DCMAKE_TOOLCHAIN_FILE=<kit>/cmake/ps4-openorbis.cmake. This directory builds "
+    "configure with -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake. This directory builds "
     "SDL2 for the console only; for a host build use SDL's own CMakeLists.txt one level up.")
 endif()
 
@@ -56,7 +56,7 @@ option(SDL_ORBIS_VIDEO    "build src/video/orbis (Mesa EGL) instead of dummy vid
 # ⚠ THE PORTLIB IS ASKED BEFORE THE CHECKOUT, SINCE 2026-09-20. find_package(OrbisMesa) answers with
 # the include/ tree that the installed libEGL.a was itself compiled from, which is a stronger claim
 # than "whatever is in some mesa-ps4 checkout" - and it means that building libSDL2.a needs no Mesa
-# variable either, just the portlibs prefix that ps4-openorbis.cmake already resolves on its own.
+# variable either, just the portlibs prefix that cmake/orbsdk.cmake already resolves on its own.
 find_package(OrbisMesa QUIET)
 
 set(ORBIS_MESA_SRC "$ENV{ORBIS_MESA_SRC}" CACHE PATH "mesa-ps4 source checkout (for its include/)")
@@ -285,22 +285,15 @@ if(SDL_ORBIS_INSTALL)
 
   # ⚠ lib/, PINNED BEFORE GNUInstallDirs GETS A CHANCE TO SAY lib64. GNUInstallDirs answers with the
   # HOST's convention, so the same package would install to portlibs/lib on this Mac and to
-  # portlibs/lib64 on a Fedora runner - while ps4-openorbis.cmake looks in portlibs/lib/pkgconfig for
+  # portlibs/lib64 on a Fedora runner - while cmake/orbsdk.cmake looks in portlibs/lib/pkgconfig for
   # the .pc either way, and the bundle stages one fixed layout. This prefix belongs to the target, and
   # the target's layout is not the host's business.
   set(CMAKE_INSTALL_LIBDIR "lib" CACHE PATH "the portlib prefix's layout is fixed; see the comment")
   include(GNUInstallDirs)
   include(CMakePackageConfigHelpers)
 
-  # ⚠ THE DEFAULT PREFIX IS THE TOOLCHAIN'S PORTLIBS PREFIX, NOT /usr/local. ORBIS_PORTLIBS_DIR is
-  # set by cmake/ps4-openorbis.cmake, which is also what puts that prefix on CMAKE_PREFIX_PATH and in
-  # PKG_CONFIG_LIBDIR - so `cmake --install build` with no -DCMAKE_INSTALL_PREFIX lands exactly where
-  # the next build will look, and an install of a cross-compiled static library can never end up in
-  # the host's /usr/local/lib where a host build might link it.
-  if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND ORBIS_PORTLIBS_DIR)
-    set(CMAKE_INSTALL_PREFIX "${ORBIS_PORTLIBS_DIR}" CACHE PATH "" FORCE)
-    message(STATUS "SDL2/orbis: install prefix defaulted to the portlibs prefix ${CMAKE_INSTALL_PREFIX}")
-  endif()
+  # The default install prefix is orbsdk's portlibs prefix, set by cmake/orbsdk.cmake (orbsdk
+  # decision-17), so a cross-compiled archive never lands in the host's /usr/local.
 
   set(SDL_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/SDL2"
       CACHE STRING "where SDL2Config.cmake is installed, relative to the prefix")
@@ -391,9 +384,7 @@ if(SDL2_ORBIS_ENABLE_VIDEO AND NOT SDL2_ORBIS_NO_GL_STACK)
         \"SDL_video.c's bootstrap array names ORBIS_bootstrap and reaching SDL_strlcpy reaches it. \"
         \"That group is supplied by the OrbisMesa portlib package, which is not installed in this \"
         \"prefix. Either install it into the same portlibs prefix:\\n\"
-        \"    cmake -S <mesa-ps4>/build-support/orbis/portlib -B build-mesa-portlib \\\\\\n\"
-        \"          -DCMAKE_TOOLCHAIN_FILE=\\\$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake\\n\"
-        \"    cmake --install build-mesa-portlib\\n\"
+        \"    <orbsdk>/tools/orbis-portlib.sh build orbis-mesa\\n\"
         \"or build SDL2 with -DSDL_ORBIS_VIDEO=OFF, or - if you link Mesa's archive group yourself, \"
         \"the way RetroArch's Makefile.orbis does - configure with -DSDL2_ORBIS_NO_GL_STACK=ON.\")
   endif()

@@ -23,12 +23,12 @@
 #define SDL_config_orbis_h_
 
 /*
- *  SDL_config_orbis.h - PlayStation 4 (OpenOrbis toolchain, musl headers over Sony's FreeBSD libc).
+ *  SDL_config_orbis.h - PlayStation 4 (orbsdk: musl headers over Sony's FreeBSD libc).
  *
- *  Selected by include/SDL_config.h when __ORBIS__ is defined; the orbis-compat toolchain file
+ *  Selected by include/SDL_config.h when __ORBIS__ is defined; orbsdk's toolchain file
  *  passes -D__ORBIS__ -D__PS4__. This is a static configuration in the style of the other console
  *  ports (SDL_config_ngage.h, SDL_config_os2.h) - SDL's own CMake has no arm for a CMAKE_SYSTEM_NAME
- *  of Generic with a freebsd12 triple and a musl libc, so orbis/CMakeLists.txt builds the library
+ *  of Generic with a freebsd11 triple and a musl libc, so orbis/CMakeLists.txt builds the library
  *  from an explicit source list instead and configures it through this header.
  *
  *  The three platform drivers are switched by macros that orbis/CMakeLists.txt puts on the command
@@ -72,7 +72,7 @@
 #define HAVE_STRING_H 1
 #define HAVE_SYS_TYPES_H 1
 #define HAVE_WCHAR_H 1
-/* orbis-compat ships pthread_np.h */
+/* orbsdk's sysroot ships pthread_np.h */
 #define HAVE_PTHREAD_NP_H 1
 
 /* C library functions */
@@ -95,7 +95,7 @@
 #define HAVE_MEMCMP 1
 /* NO HAVE_WCSLEN/WCSDUP/WCSSTR/WCSCMP/WCSNCMP/WCSCASECMP/WCSNCASECMP: SDL is C, and the SDK's C headers
  * make wchar_t 16-bit, while the libc wide functions it would call are 32-bit now (they serve C++ -
- * see orbis-compat src/orbis_wchar32.c). SDL's own SDL_wcs* loops use its own wchar_t consistently. */
+ * see orbsdk runtime/libc-fixes/src/orbis_wchar32.c). SDL's own SDL_wcs* loops use its own wchar_t consistently. */
 #define HAVE_STRLEN 1
 #define HAVE_STRLCPY 1
 #define HAVE_STRLCAT 1
@@ -172,7 +172,7 @@
  *   HAVE_DLOPEN        - no dynamic loading into a fake-signed eboot
  *   HAVE_ICONV         - SDL's built-in UTF-8/16/32 converter is used instead
  *   HAVE_SIGACTION     - the SDK's SA_* values are Linux's, the kernel reads FreeBSD's (see
- *                        orbis-compat/include/signal.h); SDL does not need signals here
+ *                        orbsdk's sysroot signal.h); SDL does not need signals here
  *   HAVE_SYSCTLBYNAME  - SDL_cpuinfo falls back to sysconf
  *   HAVE_PTHREAD_SETNAME_NP / HAVE_PTHREAD_SET_NAME_NP - thread names are cosmetic
  *   HAVE_SEM_TIMEDWAIT - POSIX semaphores do not work on the console; generic/SDL_syssem.c is built
@@ -194,7 +194,7 @@
 #define SDL_MISC_DUMMY 1
 #define SDL_LOCALE_DUMMY 1
 
-/* Threads and timers: the SDK's pthreads and clock_gettime work (orbis-compat corrects the types) */
+/* Threads and timers: the SDK's pthreads and clock_gettime work (orbsdk's sysroot corrects the types) */
 #define SDL_THREAD_PTHREAD 1
 #define SDL_THREAD_PTHREAD_RECURSIVE_MUTEX 1
 #define SDL_TIMER_UNIX 1

@@ -3,8 +3,8 @@
 # it - out of a copy of package-consumer/ that sits outside this checkout, so nothing it compiles can
 # reach these sources.
 #
-#   ORBIS_KIT_DIR=<kit> OO_PS4_TOOLCHAIN=<sdk> ORBIS_COMPAT_DIR=<overlay> \
-#     ORBIS_MESA_SRC=<mesa-ps4> orbis/test/run-package-test.sh
+#   ORBSDK_ROOT=<orbsdk> ORBIS_MESA_SRC=<mesa-ps4> ORBIS_MESA_BUILD=<mesa meson build> \
+#     orbis/test/run-package-test.sh
 #
 # Optional: WORKDIR=<dir> to keep the artefacts, ORBIS_MESA_BUILD=<dir> if it is not <mesa>/build-orbis.
 #
@@ -22,7 +22,7 @@
 #   2. grep the installed package for this checkout's path - an exported -I into the sources is the
 #      failure mode generator expressions exist to prevent, and it is invisible at build time when
 #      the sources are still there
-#   3. configure and build the consumer from a COPY, with only -DORBIS_PORTLIBS_DIR pointing at the
+#   3. configure and build the consumer from a COPY, with only -DORBSDK_PORTLIBS pointing at the
 #      prefix. Its main.c is an #error unless the three SDL_ORBIS_ENABLE_* switches arrive, and it
 #      cannot link at all unless OrbisMesa::GL reached it through SDL2's own package.
 #   4. read sdl2.pc back through pkg-config with PKG_CONFIG_LIBDIR set to the prefix, and assert the
@@ -35,8 +35,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ORBIS="$(cd "$HERE/.." && pwd -P)"
 SDLSRC="$(cd "$ORBIS/.." && pwd -P)"
 
-: "${ORBIS_KIT_DIR:?set ORBIS_KIT_DIR to an orbis-porting-kit checkout}"
-TOOLCHAIN="$ORBIS_KIT_DIR/cmake/ps4-openorbis.cmake"
+: "${ORBSDK_ROOT:?set ORBSDK_ROOT to an orbsdk checkout}"
+TOOLCHAIN="$ORBSDK_ROOT/cmake/orbsdk.cmake"
 [ -f "$TOOLCHAIN" ] || { echo "no toolchain file at $TOOLCHAIN" >&2; exit 1; }
 
 # mesa-ps4, for its portlib project. Absent, the test still runs: it skips installing OrbisMesa and
@@ -71,7 +71,7 @@ else
   echo "   no mesa-ps4 portlib project (set ORBIS_MESA_SRC) - the consumer is expected to be refused"
 fi
 cmake -S "$ORBIS" -B "$WORKDIR/build" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-      -DORBIS_PORTLIBS_DIR="$PREFIX" \
+      -DORBSDK_PORTLIBS="$PREFIX" \
       -DCMAKE_INSTALL_PREFIX="$PREFIX" >"$WORKDIR/configure.log" 2>&1 \
   || { tail -20 "$WORKDIR/configure.log" >&2; echo "configure of orbis/ failed" >&2; exit 1; }
 cmake --build "$WORKDIR/build" -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" \
@@ -114,7 +114,7 @@ cp "$HERE/package-consumer/CMakeLists.txt" "$HERE/package-consumer/main.c" "$CON
 # that is correct. A test that cannot tell its expected outcome from a defect teaches nobody
 # anything, and this one is the gate on a portlib a stranger is meant to rely on.
 if cmake -S "$CONSUMER" -B "$WORKDIR/consumer-build" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-      -DORBIS_PORTLIBS_DIR="$PREFIX" \
+      -DORBSDK_PORTLIBS="$PREFIX" \
       >"$WORKDIR/consumer-configure.log" 2>&1; then
   consumer_configured=yes
 else
@@ -244,7 +244,7 @@ rm -rf "$BARE/lib/cmake/OrbisMesa" "$BARE/lib/pkgconfig/orbis-mesa-gl.pc" \
        "$BARE"/lib/libvulkan_radeon.a "$BARE"/lib/libmesa_zlib.a
 [ -f "$BARE/lib/cmake/SDL2/SDL2Config.cmake" ] || bad "the no-Mesa prefix lost SDL2's package too"
 if cmake -S "$CONSUMER" -B "$WORKDIR/consumer-build-no-mesa" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-         -DORBIS_PORTLIBS_DIR="$BARE" >"$WORKDIR/consumer-no-mesa.log" 2>&1; then
+         -DORBSDK_PORTLIBS="$BARE" >"$WORKDIR/consumer-no-mesa.log" 2>&1; then
   bad "find_package(SDL2) succeeded against a prefix with no Mesa - it must refuse with a diagnosis"
 else
   for phrase in -- "orbis video driver" "ORBIS_bootstrap" "OrbisMesa portlib" "SDL_ORBIS_VIDEO=OFF" \
@@ -258,7 +258,7 @@ fi
 # And the opt-out for somebody who links Mesa's group by hand, the way RetroArch's Makefile.orbis does:
 # the package must then configure, and the consumer must fail at the LINK rather than at find_package.
 if cmake -S "$CONSUMER" -B "$WORKDIR/consumer-build-optout" -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-         -DORBIS_PORTLIBS_DIR="$BARE" -DSDL2_ORBIS_NO_GL_STACK=ON \
+         -DORBSDK_PORTLIBS="$BARE" -DSDL2_ORBIS_NO_GL_STACK=ON \
          >"$WORKDIR/consumer-optout.log" 2>&1; then
   echo "   -DSDL2_ORBIS_NO_GL_STACK=ON configures, as documented in the refusal"
 else

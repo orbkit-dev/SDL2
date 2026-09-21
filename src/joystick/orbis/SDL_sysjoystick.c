@@ -59,7 +59,7 @@
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
 
-/* orbis-compat: routed to the log file on /data once ps4_app_init() has run. */
+/* orbsdk liborbis: routed to the log file on /data once ps4_app_init() has run. */
 #include <orbis_log.h>
 
 #define ORBIS_PAD_NAME       "PS4 Controller"

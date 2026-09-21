@@ -42,7 +42,7 @@
 #ifdef SDL_VIDEO_DRIVER_ORBIS
 
 #include <stdarg.h>
-#include <orbis_log.h> /* orbis-compat: routed to the /data log file and klog once ps4_app_init() registered a sink */
+#include <orbis_log.h> /* orbsdk liborbis: routed to the /data log file and klog once ps4_app_init() registered a sink */
 
 #include "SDL_video.h"
 #include "SDL_hints.h"

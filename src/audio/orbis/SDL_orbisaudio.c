@@ -42,7 +42,7 @@
  * for a multiple of 256 at 48 kHz stereo needs no SDL_AudioStream at all. PlayDevice
  * chunks the buffer into grains.
  *
- * ⚠ THE SAME PORT IS WHAT orbis-porting-kit's services/audio OPENS. sceAudioOutOpen
+ * ⚠ THE SAME PORT IS WHAT orbsdk's liborbis audio header (orbis_audio.h) DESCRIBES. sceAudioOutOpen
  * returns the one handle 0x20000007 for every rate, grain and format and for every
  * caller in the process (orbis_audio.h, three measured ladders). A title must drive
  * it from ONE place: either this driver or orbis::audio_start(), never both.
@@ -61,7 +61,7 @@
 #include <orbis/AudioOut.h>
 #include <orbis/UserService.h>
 
-/* orbis-compat: routed to the log file on /data once ps4_app_init() has run. */
+/* orbsdk liborbis: routed to the log file on /data once ps4_app_init() has run. */
 #include <orbis_log.h>
 
 /* libkernel; microseconds. Declared here rather than through <orbis/libkernel.h>,
