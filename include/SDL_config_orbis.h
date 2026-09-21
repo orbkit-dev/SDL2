@@ -93,9 +93,15 @@
 #define HAVE_MEMCPY 1
 #define HAVE_MEMMOVE 1
 #define HAVE_MEMCMP 1
-/* NO HAVE_WCSLEN/WCSDUP/WCSSTR/WCSCMP/WCSNCMP/WCSCASECMP/WCSNCASECMP: SDL is C, and the SDK's C headers
- * make wchar_t 16-bit, while the libc wide functions it would call are 32-bit now (they serve C++ -
- * see orbsdk runtime/libc-fixes/src/orbis_wchar32.c). SDL's own SDL_wcs* loops use its own wchar_t consistently. */
+/* wchar_t is 32-bit in C and C++ on orbsdk's sysroot, and runtime/libc-fixes/src/orbis_wchar32.c
+ * replaces the SDK's 16-bit wide functions with 32-bit ones. No wcslcpy or wcslcat. */
+#define HAVE_WCSLEN 1
+#define HAVE_WCSDUP 1
+#define HAVE_WCSSTR 1
+#define HAVE_WCSCMP 1
+#define HAVE_WCSNCMP 1
+#define HAVE_WCSCASECMP 1
+#define HAVE_WCSNCASECMP 1
 #define HAVE_STRLEN 1
 #define HAVE_STRLCPY 1
 #define HAVE_STRLCAT 1
