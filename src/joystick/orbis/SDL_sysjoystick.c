@@ -56,13 +56,21 @@
 #include <stdarg.h>
 #include <stdint.h>
 
+#ifdef __PROSPERO__
+#include "../../core/prospero/SDL_prospero_sce.h"
+#else
 #include <orbis/Pad.h>
 #include <orbis/UserService.h>
+#endif
 
 /* orbsdk liborbis: routed to the log file on /data once ps4_app_init() has run. */
 #include <orbis_log.h>
 
+#ifdef __PROSPERO__
+#define ORBIS_PAD_NAME       "PS5 Controller"
+#else
 #define ORBIS_PAD_NAME       "PS4 Controller"
+#endif
 #define ORBIS_PAD_MAX        ORBIS_USER_SERVICE_MAX_LOGIN_USERS
 #define ORBIS_PAD_NBUTTONS   12
 #define ORBIS_PAD_NAXES      6
@@ -72,7 +80,11 @@
    "050000004c050000c405000000000000" (CRC field zeroed, as the database expects). */
 #define ORBIS_PAD_BUS        SDL_HARDWARE_BUS_BLUETOOTH
 #define ORBIS_PAD_VENDOR     USB_VENDOR_SONY
+#ifdef __PROSPERO__
+#define ORBIS_PAD_PRODUCT    USB_PRODUCT_SONY_DS5
+#else
 #define ORBIS_PAD_PRODUCT    USB_PRODUCT_SONY_DS4
+#endif
 
 static const uint32_t orbis_button_map[ORBIS_PAD_NBUTTONS] = {
     ORBIS_PAD_BUTTON_CROSS,

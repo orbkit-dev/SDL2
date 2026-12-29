@@ -41,6 +41,9 @@
  *                                                          SDL_VIDEO_OPENGL_EGL, SDL_VIDEO_OPENGL,
  *                                                          SDL_VIDEO_OPENGL_ES2, SDL_VIDEO_RENDER_OGL_ES2
  *
+ *  The PlayStation 5 (__PROSPERO__) uses the same file and switches. Its video driver is
+ *  SDL_VIDEO_DRIVER_PROSPERO (src/video/prospero/), without EGL and OpenGL; the other two are shared.
+ *
  *  With a switch off the matching dummy driver is built instead, which is the bring-up
  *  configuration: no picture, no sound, no pad, but the process boots and runs.
  */
@@ -221,7 +224,9 @@
 
 /* ------------------------------------------------------------------ video */
 #define SDL_VIDEO_DRIVER_DUMMY 1
-#if defined(SDL_ORBIS_ENABLE_VIDEO) && SDL_ORBIS_ENABLE_VIDEO
+#if defined(SDL_ORBIS_ENABLE_VIDEO) && SDL_ORBIS_ENABLE_VIDEO && defined(__PROSPERO__)
+#define SDL_VIDEO_DRIVER_PROSPERO 1 /* no GPU: the framebuffer and the software renderer */
+#elif defined(SDL_ORBIS_ENABLE_VIDEO) && SDL_ORBIS_ENABLE_VIDEO
 #define SDL_VIDEO_DRIVER_ORBIS 1
 #define SDL_VIDEO_OPENGL_EGL 1
 /* Desktop GL (4.6 core through zink) is what the engine asks for; ES2 is the SDL_Renderer fallback */

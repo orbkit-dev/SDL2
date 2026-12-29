@@ -36,7 +36,7 @@ cmake_minimum_required(VERSION 3.16)
 # guard placed above it could only ever fire.
 project(SDL2_orbis C)
 
-if(NOT PS4)
+if(NOT PS4 AND NOT PROSPERO)
   message(FATAL_ERROR
     "configure with -DCMAKE_TOOLCHAIN_FILE=<orbsdk>/cmake/orbsdk.cmake. This directory builds "
     "SDL2 for the console only; for a host build use SDL's own CMakeLists.txt one level up.")
@@ -57,7 +57,14 @@ option(SDL_ORBIS_VIDEO    "build src/video/orbis (Mesa EGL) instead of dummy vid
 # the include/ tree that the installed libEGL.a was itself compiled from, which is a stronger claim
 # than "whatever is in some mesa-ps4 checkout" - and it means that building libSDL2.a needs no Mesa
 # variable either, just the portlibs prefix that cmake/orbsdk.cmake already resolves on its own.
-find_package(OrbisMesa QUIET)
+# The PlayStation 5 has no Mesa yet: its video driver, src/video/prospero, is the CPU alone.
+set(SDL_ORBIS_GL 0)
+if(SDL_ORBIS_VIDEO AND NOT PROSPERO)
+  set(SDL_ORBIS_GL 1)
+endif()
+if(NOT PROSPERO)
+  find_package(OrbisMesa QUIET)
+endif()
 
 set(ORBIS_MESA_SRC "$ENV{ORBIS_MESA_SRC}" CACHE PATH "mesa-ps4 source checkout (for its include/)")
 if(NOT ORBIS_MESA_SRC AND DEFINED ENV{ORBIS_MESA_DIR})
@@ -114,7 +121,9 @@ if(SDL_ORBIS_JOYSTICK)
 else()
   list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/joystick/dummy/*.c)
 endif()
-if(SDL_ORBIS_VIDEO)
+if(SDL_ORBIS_VIDEO AND PROSPERO)
+  list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/video/prospero/*.c)
+elseif(SDL_ORBIS_VIDEO)
   list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/video/orbis/*.c ${SDL_DIR}/src/render/opengles2/*.c)
 endif()
 
@@ -139,7 +148,9 @@ target_include_directories(SDL2-static
   PRIVATE "${SDL_DIR}/src" "${SDL_DIR}/src/video/khronos")
 # -I is searched ahead of every -isystem the toolchain file adds, including the SDK's include
 # directory, which carries Piglet's own EGL and GLES2 headers - a different GL stack.
-if(OrbisMesa_FOUND AND EXISTS "${OrbisMesa_INCLUDE_DIR}/EGL/egl.h")
+if(PROSPERO)
+  message(STATUS "SDL2/orbis: PlayStation 5, no GL")
+elseif(OrbisMesa_FOUND AND EXISTS "${OrbisMesa_INCLUDE_DIR}/EGL/egl.h")
   target_include_directories(SDL2-static BEFORE PRIVATE "${OrbisMesa_INCLUDE_DIR}")
   message(STATUS "SDL2/orbis: EGL headers from the OrbisMesa portlib, ${OrbisMesa_INCLUDE_DIR}")
 elseif(ORBIS_MESA_SRC AND EXISTS "${ORBIS_MESA_SRC}/include/EGL/egl.h")
@@ -191,7 +202,9 @@ endif()
 if(SDL_ORBIS_JOYSTICK)
   list(APPEND SDL_ORBIS_SCE_LIBS -lScePad -lSceUserService)
 endif()
-if(SDL_ORBIS_VIDEO)
+if(SDL_ORBIS_VIDEO AND PROSPERO)
+  list(APPEND SDL_ORBIS_SCE_LIBS -lSceVideoOut -lSceSystemService)
+elseif(SDL_ORBIS_VIDEO)
   # ⚠ THE GL STACK ITSELF IS NO LONGER LEFT TO THE TITLE, SINCE 2026-09-20. It used to say here that
   # Mesa's archive group "has to be one --start-group with --whole-archive on the ICD, which only the
   # executable can arrange" - and the second half of that was simply wrong. An INTERFACE IMPORTED
@@ -352,7 +365,7 @@ if(SDL_ORBIS_INSTALL)
 # OrbisMesa portlib package carries exactly that group on OrbisMesa::GL, so this is an ordinary
 # package dependency and a consumer writes find_package(SDL2) and nothing else.
 # ================================================================================================
-set(SDL2_ORBIS_ENABLE_VIDEO @SDL_ORBIS_ENABLE_VIDEO@)
+set(SDL2_ORBIS_ENABLE_VIDEO @SDL_ORBIS_GL@)
 option(SDL2_ORBIS_NO_GL_STACK
        \"do not require the OrbisMesa package; the consumer supplies Mesa's archive group itself\" OFF)
 if(SDL2_ORBIS_ENABLE_VIDEO AND NOT SDL2_ORBIS_NO_GL_STACK)
@@ -448,7 +461,7 @@ endif()
   # ⚠ AND IT MAKES sdl2.pc REFUSE RATHER THAN MISLEAD when the Mesa portlib is absent: pkg-config
   # reports "Package 'orbis-mesa-gl' required by 'sdl2' not found", which is the same diagnosis the
   # CMake side gives, in the same situation, to the other audience.
-  if(SDL_ORBIS_VIDEO)
+  if(SDL_ORBIS_GL)
     set(PKGCONFIG_DEPENDS "orbis-mesa-gl")
   else()
     set(PKGCONFIG_DEPENDS "")
@@ -466,7 +479,7 @@ endif()
   # substitution here, and this fork's whole argument is that its upstream diff stays small enough to
   # rebase. The line is asserted rather than assumed: if upstream ever renames the field, this fails
   # loudly at configure time instead of shipping a .pc that silently drops the GL stack again.
-  if(SDL_ORBIS_VIDEO)
+  if(SDL_ORBIS_GL)
     file(READ "${CMAKE_CURRENT_BINARY_DIR}/sdl2.pc" _sdl_pc)
     if(NOT _sdl_pc MATCHES "Requires\\.private:[ \t]*orbis-mesa-gl")
       message(FATAL_ERROR
