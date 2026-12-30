@@ -20,7 +20,7 @@
 */
 
 /* What the video drivers of both consoles (src/video/orbis, src/video/prospero) share: a USB keyboard and
- * mouse, and Vulkan on the headless surface that Mesa presents through the console's video output. */
+ * mouse, the on-screen keyboard, and Vulkan on the headless surface that Mesa presents through the console's video output. */
 
 #ifndef SDL_orbisinput_h_
 #define SDL_orbisinput_h_
@@ -29,6 +29,9 @@
 
 extern void ORBIS_InitInput(void);
 extern void ORBIS_PumpInput(SDL_Window *window);
+
+extern void ORBIS_InitScreenKeyboard(SDL_VideoDevice *device);
+extern void ORBIS_PumpScreenKeyboard(void);
 
 extern void ORBIS_Vulkan_Init(SDL_VideoDevice *device);
 

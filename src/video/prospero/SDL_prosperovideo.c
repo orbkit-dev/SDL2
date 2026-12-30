@@ -306,6 +306,7 @@ static void PROSPERO_PumpEvents(_THIS)
 {
     /* No window system. The joystick subsystem polls the pad. */
     ORBIS_PumpInput(prospero_window);
+    ORBIS_PumpScreenKeyboard();
 }
 
 /*****************************************************************************/
@@ -477,6 +478,7 @@ static SDL_VideoDevice *PROSPERO_CreateDevice(void)
     device->GetDisplayModes = PROSPERO_GetDisplayModes;
     device->SetDisplayMode = PROSPERO_SetDisplayMode;
     device->PumpEvents = PROSPERO_PumpEvents;
+    ORBIS_InitScreenKeyboard(device);
 
     device->CreateSDLWindow = PROSPERO_CreateWindow;
     device->ShowWindow = PROSPERO_ShowWindow;
