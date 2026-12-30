@@ -129,6 +129,31 @@
     }
 #endif
 
+#ifdef SDL_VIDEO_DRIVER_ORBIS
+/* A program without OpenGL links no Mesa EGL. One with it names eglInitialize on its link line (orbis/CMakeLists.txt). */
+#pragma weak eglGetDisplay
+#pragma weak eglInitialize
+#pragma weak eglTerminate
+#pragma weak eglGetProcAddress
+#pragma weak eglChooseConfig
+#pragma weak eglGetConfigAttrib
+#pragma weak eglCreateContext
+#pragma weak eglDestroyContext
+#pragma weak eglCreatePbufferSurface
+#pragma weak eglCreateWindowSurface
+#pragma weak eglDestroySurface
+#pragma weak eglMakeCurrent
+#pragma weak eglSwapBuffers
+#pragma weak eglSwapInterval
+#pragma weak eglWaitNative
+#pragma weak eglWaitGL
+#pragma weak eglBindAPI
+#pragma weak eglQueryAPI
+#pragma weak eglQueryString
+#pragma weak eglGetError
+#pragma weak eglGetPlatformDisplay
+#endif
+
 /* it is allowed to not have some of the EGL extensions on start - attempts to use them will fail later. */
 #define LOAD_FUNC_EGLEXT(NAME) \
     _this->egl_data->NAME = _this->egl_data->eglGetProcAddress(#NAME);

@@ -22,8 +22,8 @@
 
 #ifdef SDL_VIDEO_DRIVER_PROSPERO
 
-/* The PlayStation 5's screen without a GPU: one full-screen window whose framebuffer the CPU writes. There is no
- * OpenGL or Vulkan, so SDL_Renderer is the software one. The calls and the pixel layout are measured; orbsdk
+/* The PlayStation 5's screen: one full-screen window. The CPU writes its framebuffer, or the program draws in it with
+ * Vulkan. There is no OpenGL, so SDL_Renderer is the software one. The calls and the pixel layout are measured; orbsdk
  * doc-35 has them. */
 
 #include "SDL_timer.h"
@@ -31,6 +31,7 @@
 #include "../../events/SDL_keyboard_c.h"
 #include "../../events/SDL_mouse_c.h"
 #include "../../events/SDL_windowevents_c.h"
+#include "../../core/orbis/SDL_orbisinput.h"
 
 #include <emmintrin.h>
 #include <stdarg.h>
@@ -278,12 +279,6 @@ static int PROSPERO_VideoInit(_THIS)
     }
     data->handle = -1;
     _this->driverdata = data;
-    if (PROSPERO_OpenScreen(data) < 0) {
-        PROSPERO_Log("%s", SDL_GetError());
-        PROSPERO_VideoQuit(_this);
-        return -1;
-    }
-
     SDL_zero(mode);
     mode.format = SDL_PIXELFORMAT_RGB888;
     mode.w = PROSPERO_SCREEN_WIDTH;
@@ -293,7 +288,7 @@ static int PROSPERO_VideoInit(_THIS)
         PROSPERO_VideoQuit(_this);
         return -1;
     }
-    PROSPERO_Log("screen %dx%d at %d Hz, drawn by the CPU", mode.w, mode.h, mode.refresh_rate);
+    ORBIS_InitInput();
     return 0;
 }
 
@@ -310,6 +305,7 @@ static int PROSPERO_SetDisplayMode(_THIS, SDL_VideoDisplay *display, SDL_Display
 static void PROSPERO_PumpEvents(_THIS)
 {
     /* No window system. The joystick subsystem polls the pad. */
+    ORBIS_PumpInput(prospero_window);
 }
 
 /*****************************************************************************/
@@ -377,8 +373,18 @@ static void PROSPERO_DestroyWindow(_THIS, SDL_Window *window)
 
 static int PROSPERO_CreateWindowFramebuffer(_THIS, SDL_Window *window, Uint32 *format, void **pixels, int *pitch)
 {
+    SDL_VideoData *screen = (SDL_VideoData *)_this->driverdata;
     SDL_WindowData *data = (SDL_WindowData *)window->driverdata;
 
+    /* The process can open the video output once, and a Vulkan swapchain needs it for itself. */
+    if (!screen->registered) {
+        if (PROSPERO_OpenScreen(screen) < 0) {
+            PROSPERO_Log("%s", SDL_GetError());
+            PROSPERO_CloseScreen(screen);
+            return -1;
+        }
+        PROSPERO_Log("screen %dx%d at %d Hz, drawn by the CPU", PROSPERO_SCREEN_WIDTH, PROSPERO_SCREEN_HEIGHT, PROSPERO_REFRESH_RATE);
+    }
     PROSPERO_DestroyWindowFramebuffer(_this, window);
     /* Drawing happens here and not in the screen's memory, which is laid out in blocks and slow to read. */
     data->surface = SDL_CreateRGBSurfaceWithFormat(0, PROSPERO_SCREEN_WIDTH, PROSPERO_SCREEN_HEIGHT, 32, SDL_PIXELFORMAT_RGB888);
@@ -482,12 +488,13 @@ static SDL_VideoDevice *PROSPERO_CreateDevice(void)
     device->DestroyWindowFramebuffer = PROSPERO_DestroyWindowFramebuffer;
 
     device->ShowMessageBox = PROSPERO_ShowMessageBox;
+    ORBIS_Vulkan_Init(device);
     return device;
 }
 
 VideoBootStrap PROSPERO_bootstrap = {
     "prospero",
-    "PlayStation 5 video driver without a GPU",
+    "PlayStation 5 video driver",
     PROSPERO_CreateDevice,
     PROSPERO_ShowMessageBoxImpl
 };

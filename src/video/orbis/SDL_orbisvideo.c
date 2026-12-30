@@ -34,7 +34,7 @@
  *   - Swap interval is pinned to 1 (vsync flip); eglSwapInterval cannot change it.
  *   - Desktop GL (EGL_OPENGL_API, core or compat) and GLES both work; there is no libGL, desktop-only
  *     entry points are reached with eglGetProcAddress.
- *   - No mouse, no keyboard, no cursor. The pad is the joystick subsystem's business.
+ *   - No cursor. The keyboard and the mouse are in src/core/orbis; the pad is the joystick subsystem's business.
  */
 
 #include "../../SDL_internal.h"
@@ -55,7 +55,13 @@
 #include "../../events/SDL_mouse_c.h"
 #include "../../events/SDL_windowevents_c.h"
 
+#include "../../core/orbis/SDL_orbisinput.h"
 #include "SDL_orbisvideo.h"
+
+/* Weak for a program without OpenGL; see SDL_egl.c. */
+#pragma weak eglGetCurrentContext
+#pragma weak eglGetCurrentSurface
+#pragma weak eglQuerySurface
 
 #define ORBIS_LOG_PREFIX "SDL_ORBIS_VIDEO: "
 
@@ -171,6 +177,7 @@ static int ORBIS_VideoInit(_THIS)
         return -1;
     }
 
+    ORBIS_InitInput();
     ORBIS_Log("video init - one display %dx%d@%d", mode.w, mode.h, mode.refresh_rate);
     return 0;
 }
@@ -198,6 +205,9 @@ static int ORBIS_GL_LoadLibrary(_THIS, const char *path)
 {
     EGLDisplay dpy;
 
+    if (!eglGetCurrentContext) {
+        return SDL_SetError("This program is linked without OpenGL");
+    }
     if (SDL_EGL_LoadLibrary(_this, path, (NativeDisplayType)EGL_DEFAULT_DISPLAY, 0) < 0) {
         ORBIS_Log("EGL load/initialize FAILED: %s", SDL_GetError());
         return -1;
@@ -788,9 +798,9 @@ static void ORBIS_PollLifecycle(void)
 
 static void ORBIS_PumpEvents(_THIS)
 {
-    /* No window system events exist; the pad is polled by the joystick subsystem. Only the system
-     * service status is watched here. */
+    /* No window system events exist; the pad is polled by the joystick subsystem. */
     ORBIS_PollLifecycle();
+    ORBIS_PumpInput(orbis_window);
 }
 
 /*****************************************************************************/
@@ -872,6 +882,7 @@ static SDL_VideoDevice *ORBIS_CreateDevice(void)
 
     device->ShowMessageBox = ORBIS_ShowMessageBox;
     device->PumpEvents = ORBIS_PumpEvents;
+    ORBIS_Vulkan_Init(device);
 
     return device;
 }
