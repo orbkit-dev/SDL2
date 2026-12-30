@@ -801,7 +801,7 @@ static void ORBIS_PumpEvents(_THIS)
     /* No window system events exist; the pad is polled by the joystick subsystem. */
     ORBIS_PollLifecycle();
     ORBIS_PumpInput(orbis_window);
-    ORBIS_PumpScreenKeyboard();
+    ORBIS_PumpScreenKeyboard(orbis_window);
 }
 
 /*****************************************************************************/

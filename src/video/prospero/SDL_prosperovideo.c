@@ -306,7 +306,7 @@ static void PROSPERO_PumpEvents(_THIS)
 {
     /* No window system. The joystick subsystem polls the pad. */
     ORBIS_PumpInput(prospero_window);
-    ORBIS_PumpScreenKeyboard();
+    ORBIS_PumpScreenKeyboard(prospero_window);
 }
 
 /*****************************************************************************/

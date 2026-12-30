@@ -31,7 +31,7 @@ extern void ORBIS_InitInput(void);
 extern void ORBIS_PumpInput(SDL_Window *window);
 
 extern void ORBIS_InitScreenKeyboard(SDL_VideoDevice *device);
-extern void ORBIS_PumpScreenKeyboard(void);
+extern void ORBIS_PumpScreenKeyboard(SDL_Window *window);
 
 extern void ORBIS_Vulkan_Init(SDL_VideoDevice *device);
 

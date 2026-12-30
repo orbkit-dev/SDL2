@@ -126,11 +126,13 @@ static SDL_bool ORBIS_OpenDialog(void)
     return (rc == 0) ? SDL_TRUE : SDL_FALSE;
 }
 
-static void ORBIS_SendDialogText(void)
+static void ORBIS_SendDialogText(SDL_Window *window)
 {
     char *text;
 
     orbis_dialog_text[ORBIS_KEYBOARD_TEXT] = 0;
+    /* The dialog takes the focus, and it gives it back only after its result. */
+    SDL_SetKeyboardFocus(window);
     text = SDL_iconv_string("UTF-8", "UTF-16LE", (const char *)orbis_dialog_text, sizeof(orbis_dialog_text));
     if (text) {
         SDL_SendKeyboardText(text);
@@ -141,7 +143,7 @@ static void ORBIS_SendDialogText(void)
     SDL_SendKeyboardKey(SDL_RELEASED, SDL_SCANCODE_RETURN);
 }
 
-void ORBIS_PumpScreenKeyboard(void)
+void ORBIS_PumpScreenKeyboard(SDL_Window *window)
 {
     const int state = SDL_AtomicGet(&orbis_keyboard_state);
     int32_t result[4] = { 0 };
@@ -172,7 +174,7 @@ void ORBIS_PumpScreenKeyboard(void)
         return;
     }
     if (status == ORBIS_DIALOG_FINISHED && ORBIS_ImeDialogGetResult(result) == 0 && result[0] == 0) {
-        ORBIS_SendDialogText();
+        ORBIS_SendDialogText(window);
     }
     orbis_log("SDL_ORBIS_KEYBOARD: closed, status %d, result %d", (int)status, (int)result[0]);
     ORBIS_ImeDialogTerm();
