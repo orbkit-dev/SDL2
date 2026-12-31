@@ -23,7 +23,7 @@
 #ifdef SDL_VIDEO_DRIVER_PROSPERO
 
 /* The PlayStation 5's screen: one full-screen window. The CPU writes its framebuffer, or the program draws in it with
- * Vulkan. There is no OpenGL, so SDL_Renderer is the software one. The calls and the pixel layout are measured; orbsdk
+ * Vulkan or OpenGL. The calls and the pixel layout are measured; orbsdk
  * doc-35 has them. */
 
 #include "SDL_timer.h"
@@ -31,6 +31,7 @@
 #include "../../events/SDL_keyboard_c.h"
 #include "../../events/SDL_mouse_c.h"
 #include "../../events/SDL_windowevents_c.h"
+#include "../../core/orbis/SDL_orbisgl.h"
 #include "../../core/orbis/SDL_orbisinput.h"
 
 #include <emmintrin.h>
@@ -101,6 +102,7 @@ typedef struct
 
 typedef struct SDL_WindowData
 {
+    ORBIS_GLWindow gl;
     SDL_Surface *surface;
 } SDL_WindowData;
 
@@ -315,13 +317,25 @@ static void PROSPERO_PumpEvents(_THIS)
 
 static int PROSPERO_CreateWindow(_THIS, SDL_Window *window)
 {
+    SDL_WindowData *data;
+
     if (prospero_window && prospero_window != window) {
         return SDL_SetError("prospero: only one window is supported");
     }
-    window->driverdata = SDL_calloc(1, sizeof(SDL_WindowData));
-    if (!window->driverdata) {
+    data = (SDL_WindowData *)SDL_calloc(1, sizeof(SDL_WindowData));
+    if (!data) {
         return SDL_OutOfMemory();
     }
+    data->gl.egl_surface = EGL_NO_SURFACE;
+    if (window->flags & SDL_WINDOW_OPENGL) {
+        /* The process can open the video output once, and here Mesa does. */
+        PROSPERO_CloseScreen((SDL_VideoData *)_this->driverdata);
+        if (ORBIS_GL_CreateWindowSurface(_this, &data->gl) < 0) {
+            SDL_free(data);
+            return -1;
+        }
+    }
+    window->driverdata = data;
 
     /* Always the whole screen, whatever was asked for. */
     window->x = 0;
@@ -365,6 +379,9 @@ static void PROSPERO_DestroyWindowFramebuffer(_THIS, SDL_Window *window)
 static void PROSPERO_DestroyWindow(_THIS, SDL_Window *window)
 {
     PROSPERO_DestroyWindowFramebuffer(_this, window);
+    if (window->driverdata) {
+        ORBIS_GL_DestroyWindowSurface(_this, window);
+    }
     SDL_free(window->driverdata);
     window->driverdata = NULL;
     if (prospero_window == window) {
@@ -489,6 +506,7 @@ static SDL_VideoDevice *PROSPERO_CreateDevice(void)
     device->UpdateWindowFramebuffer = PROSPERO_UpdateWindowFramebuffer;
     device->DestroyWindowFramebuffer = PROSPERO_DestroyWindowFramebuffer;
 
+    ORBIS_GL_Init(device);
     device->ShowMessageBox = PROSPERO_ShowMessageBox;
     ORBIS_Vulkan_Init(device);
     return device;

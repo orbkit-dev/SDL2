@@ -25,6 +25,7 @@
 #include "../../SDL_internal.h"
 #include "../SDL_sysvideo.h"
 #include "../SDL_egl_c.h"
+#include "../../core/orbis/SDL_orbisgl.h"
 
 /* The PS4 has exactly one scan-out. Mesa's EGL "orbis" platform sizes every window surface to it
  * (1920x1080 unless ORBIS_EGL_MODE=WxH is set in the environment), and the Vulkan WSI underneath
@@ -33,14 +34,7 @@
 #define ORBIS_SCREEN_HEIGHT 1080
 #define ORBIS_REFRESH_RATE  60
 
-typedef struct SDL_WindowData
-{
-    EGLSurface egl_surface;
-    /* Present watchdog (see ORBIS_GL_SwapWindow): swaps on this surface and when the counted ones started. */
-    Uint32 swap_count;
-    Uint32 swap_window_t0;
-    SDL_bool present_checked;
-} SDL_WindowData;
+typedef ORBIS_GLWindow SDL_WindowData;
 
 #endif /* SDL_orbisvideo_h_ */
 

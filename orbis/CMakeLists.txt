@@ -57,14 +57,11 @@ option(SDL_ORBIS_VIDEO    "build src/video/orbis (Mesa EGL) instead of dummy vid
 # the include/ tree that the installed libEGL.a was itself compiled from, which is a stronger claim
 # than "whatever is in some mesa-ps4 checkout" - and it means that building libSDL2.a needs no Mesa
 # variable either, just the portlibs prefix that cmake/orbsdk.cmake already resolves on its own.
-# The PlayStation 5 has no Mesa yet: its video driver, src/video/prospero, is the CPU alone.
 set(SDL_ORBIS_GL 0)
-if(SDL_ORBIS_VIDEO AND NOT PROSPERO)
+if(SDL_ORBIS_VIDEO)
   set(SDL_ORBIS_GL 1)
 endif()
-if(NOT PROSPERO)
-  find_package(OrbisMesa QUIET)
-endif()
+find_package(OrbisMesa QUIET)
 
 set(ORBIS_MESA_SRC "$ENV{ORBIS_MESA_SRC}" CACHE PATH "mesa-ps4 source checkout (for its include/)")
 if(NOT ORBIS_MESA_SRC AND DEFINED ENV{ORBIS_MESA_DIR})
@@ -122,12 +119,12 @@ else()
   list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/joystick/dummy/*.c)
 endif()
 if(SDL_ORBIS_VIDEO)
-  list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/core/orbis/*.c)
+  list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/core/orbis/*.c ${SDL_DIR}/src/render/opengles2/*.c)
 endif()
 if(SDL_ORBIS_VIDEO AND PROSPERO)
   list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/video/prospero/*.c)
 elseif(SDL_ORBIS_VIDEO)
-  list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/video/orbis/*.c ${SDL_DIR}/src/render/opengles2/*.c)
+  list(APPEND SDL_SRC_GLOBS ${SDL_DIR}/src/video/orbis/*.c)
 endif()
 
 file(GLOB SDL_SOURCES CONFIGURE_DEPENDS ${SDL_SRC_GLOBS})
@@ -151,9 +148,7 @@ target_include_directories(SDL2-static
   PRIVATE "${SDL_DIR}/src" "${SDL_DIR}/src/video/khronos")
 # -I is searched ahead of every -isystem the toolchain file adds, including the SDK's include
 # directory, which carries Piglet's own EGL and GLES2 headers - a different GL stack.
-if(PROSPERO)
-  message(STATUS "SDL2/orbis: PlayStation 5, no GL")
-elseif(OrbisMesa_FOUND AND EXISTS "${OrbisMesa_INCLUDE_DIR}/EGL/egl.h")
+if(OrbisMesa_FOUND AND EXISTS "${OrbisMesa_INCLUDE_DIR}/EGL/egl.h")
   target_include_directories(SDL2-static BEFORE PRIVATE "${OrbisMesa_INCLUDE_DIR}")
   message(STATUS "SDL2/orbis: EGL headers from the OrbisMesa portlib, ${OrbisMesa_INCLUDE_DIR}")
 elseif(ORBIS_MESA_SRC AND EXISTS "${ORBIS_MESA_SRC}/include/EGL/egl.h")
