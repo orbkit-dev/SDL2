@@ -189,9 +189,7 @@
  */
 
 /* Subsystems with no platform implementation at all */
-#define SDL_HAPTIC_DISABLED 1
 #define SDL_HIDAPI_DISABLED 1
-#define SDL_SENSOR_DISABLED 1
 #define SDL_LOADSO_DISABLED 1
 #define SDL_POWER_DISABLED 1
 
