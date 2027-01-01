@@ -127,17 +127,16 @@ static void ORBISPAD_Log(const char *fmt, ...)
     }
 }
 
+/* No line of the log names a user: people paste logs into public issues. */
 static int32_t ORBISPAD_OpenForUser(int32_t user_id)
 {
     int32_t handle = scePadOpen(user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0, NULL);
     if (handle == (int32_t)ORBIS_PAD_ERROR_ALREADY_OPENED) {
         const int32_t existing = scePadGetHandle(user_id, ORBIS_PAD_PORT_TYPE_STANDARD, 0);
-        ORBISPAD_Log("init: scePadOpen(user=0x%08x) ALREADY_OPENED, scePadGetHandle rc=0x%08x",
-                     (unsigned)user_id, (unsigned)existing);
+        ORBISPAD_Log("init: scePadOpen ALREADY_OPENED, scePadGetHandle rc=0x%08x", (unsigned)existing);
         handle = existing;
     } else {
-        ORBISPAD_Log("init: scePadOpen(user=0x%08x, STANDARD, 0, NULL) rc=0x%08x",
-                     (unsigned)user_id, (unsigned)handle);
+        ORBISPAD_Log("init: scePadOpen(STANDARD, 0, NULL) rc=0x%08x", (unsigned)handle);
     }
     return handle;
 }
@@ -185,8 +184,8 @@ static int ORBISPAD_JoystickInit(void)
 
         initial_rc = sceUserServiceGetInitialUser(&initial_user);
         ORBISPAD_Log("init: sceUserServiceInitialize rc=0x%08x, scePadInit rc=0x%08x, "
-                     "sceUserServiceGetInitialUser rc=0x%08x user=0x%08x",
-                     (unsigned)user_rc, (unsigned)pad_rc, (unsigned)initial_rc, (unsigned)initial_user);
+                     "sceUserServiceGetInitialUser rc=0x%08x",
+                     (unsigned)user_rc, (unsigned)pad_rc, (unsigned)initial_rc);
 
         if (initial_rc >= 0) {
             ORBISPAD_AddSlot(initial_user);
@@ -194,9 +193,7 @@ static int ORBISPAD_JoystickInit(void)
 
         SDL_zero(users);
         list_rc = sceUserServiceGetLoginUserIdList(&users);
-        ORBISPAD_Log("init: sceUserServiceGetLoginUserIdList rc=0x%08x users=0x%08x 0x%08x 0x%08x 0x%08x",
-                     (unsigned)list_rc, (unsigned)users.userId[0], (unsigned)users.userId[1],
-                     (unsigned)users.userId[2], (unsigned)users.userId[3]);
+        ORBISPAD_Log("init: sceUserServiceGetLoginUserIdList rc=0x%08x", (unsigned)list_rc);
         if (list_rc >= 0) {
             for (i = 0; i < ORBIS_USER_SERVICE_MAX_LOGIN_USERS; i++) {
                 ORBISPAD_AddSlot(users.userId[i]);
@@ -295,9 +292,8 @@ static int ORBISPAD_JoystickOpen(SDL_Joystick *joystick, int device_index)
     joystick->nhats = 1;
     joystick->epowerlevel = SDL_JOYSTICK_POWER_WIRED;
 
-    ORBISPAD_Log("open: device %d user=0x%08x handle=0x%08x instance=%d",
-                 device_index, (unsigned)orbis_pads[device_index].user_id,
-                 (unsigned)orbis_pads[device_index].handle, (int)joystick->instance_id);
+    ORBISPAD_Log("open: device %d handle=0x%08x instance=%d",
+                 device_index, (unsigned)orbis_pads[device_index].handle, (int)joystick->instance_id);
     return 0;
 }
 
@@ -413,14 +409,14 @@ static void ORBISPAD_JoystickUpdate(SDL_Joystick *joystick)
 
     if (!data.connected) {
         if (slot->connected) {
-            ORBISPAD_Log("update: pad user=0x%08x disconnected (slot kept, same handle)", (unsigned)slot->user_id);
+            ORBISPAD_Log("update: pad %d disconnected (slot kept, same handle)", (int)(slot - orbis_pads));
             slot->connected = SDL_FALSE;
         }
         ORBISPAD_ReportReleased(joystick);
         return;
     }
     if (!slot->connected) {
-        ORBISPAD_Log("update: pad user=0x%08x connected again", (unsigned)slot->user_id);
+        ORBISPAD_Log("update: pad %d connected again", (int)(slot - orbis_pads));
         slot->connected = SDL_TRUE;
     }
 
