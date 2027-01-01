@@ -385,7 +385,7 @@ static void ORBISPAD_ReportReleased(SDL_Joystick *joystick)
 static void ORBISPAD_JoystickUpdate(SDL_Joystick *joystick)
 {
     OrbisPadSlot *slot = ORBISPAD_SlotFor(joystick);
-    OrbisPadData data;
+    ScePadData data;
     uint32_t buttons;
     Uint8 hat = SDL_HAT_CENTERED;
     int32_t rc;
@@ -443,12 +443,12 @@ static void ORBISPAD_JoystickUpdate(SDL_Joystick *joystick)
     }
     SDL_PrivateJoystickHat(joystick, 0, hat);
 
-    SDL_PrivateJoystickAxis(joystick, 0, ORBISPAD_StickToAxis(data.leftStick.x));
-    SDL_PrivateJoystickAxis(joystick, 1, ORBISPAD_StickToAxis(data.leftStick.y));
-    SDL_PrivateJoystickAxis(joystick, 2, ORBISPAD_StickToAxis(data.rightStick.x));
-    SDL_PrivateJoystickAxis(joystick, 3, ORBISPAD_StickToAxis(data.rightStick.y));
-    SDL_PrivateJoystickAxis(joystick, 4, ORBISPAD_StickToAxis(data.analogButtons.l2));
-    SDL_PrivateJoystickAxis(joystick, 5, ORBISPAD_StickToAxis(data.analogButtons.r2));
+    SDL_PrivateJoystickAxis(joystick, 0, ORBISPAD_StickToAxis(data.left_stick_x));
+    SDL_PrivateJoystickAxis(joystick, 1, ORBISPAD_StickToAxis(data.left_stick_y));
+    SDL_PrivateJoystickAxis(joystick, 2, ORBISPAD_StickToAxis(data.right_stick_x));
+    SDL_PrivateJoystickAxis(joystick, 3, ORBISPAD_StickToAxis(data.right_stick_y));
+    SDL_PrivateJoystickAxis(joystick, 4, ORBISPAD_StickToAxis(data.l2_analog));
+    SDL_PrivateJoystickAxis(joystick, 5, ORBISPAD_StickToAxis(data.r2_analog));
 }
 
 static void ORBISPAD_JoystickClose(SDL_Joystick *joystick)

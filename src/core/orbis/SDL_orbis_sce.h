@@ -79,25 +79,6 @@ typedef struct
 #define ORBIS_PAD_BUTTON_SQUARE    0x008000
 #define ORBIS_PAD_BUTTON_TOUCH_PAD 0x100000
 
-/* scePadReadState writes 120 bytes. */
-typedef struct
-{
-    uint32_t buttons;
-    struct
-    {
-        uint8_t x, y;
-    } leftStick, rightStick;
-    struct
-    {
-        uint8_t l2, r2;
-    } analogButtons;
-    uint8_t unused0a[0x42];
-    uint8_t connected;
-    uint8_t unused4d[0x2b];
-} OrbisPadData;
-SDL_COMPILE_TIME_ASSERT(OrbisPadData_size, sizeof(OrbisPadData) == 120);
-SDL_COMPILE_TIME_ASSERT(OrbisPadData_connected, offsetof(OrbisPadData, connected) == 0x4c);
-
 typedef struct
 {
     uint8_t lgMotor, smMotor;
@@ -107,7 +88,6 @@ typedef struct
     uint8_t r, g, b, a;
 } OrbisPadColor;
 #define scePadOpen(user, type, index, param) scePadOpen(user, type, index)
-#define scePadReadState(handle, data)        scePadReadState(handle, (void *)(data))
 #define scePadSetVibration(handle, vibe)     scePadSetVibration(handle, &(vibe)->lgMotor)
 #define scePadSetLightBar(handle, color)     scePadSetLightBar(handle, &(color)->r)
 
