@@ -56,12 +56,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#ifdef __PROSPERO__
-#include "../../core/prospero/SDL_prospero_sce.h"
-#else
-#include <orbis/Pad.h>
-#include <orbis/UserService.h>
-#endif
+#include "../../core/orbis/SDL_orbis_sce.h"
 
 /* orbsdk liborbis: routed to the log file on /data once ps4_app_init() has run. */
 #include <orbis_log.h>

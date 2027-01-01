@@ -58,19 +58,13 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#ifdef __PROSPERO__
-#include "../../core/prospero/SDL_prospero_sce.h"
-#else
-#include <orbis/AudioOut.h>
-#include <orbis/UserService.h>
-#endif
+#include "../../core/orbis/SDL_orbis_sce.h"
 
 /* orbsdk liborbis: routed to the log file on /data once ps4_app_init() has run. */
 #include <orbis_log.h>
 
-/* libkernel; microseconds. Declared here rather than through <orbis/libkernel.h>,
-   which drags in far more than this file needs. */
-extern uint64_t sceKernelGetProcessTime(void);
+/* libkernel; microseconds. */
+extern int64_t sceKernelGetProcessTime(void);
 
 #define ORBIS_AUDIO_MAX_SAMPLES (ORBIS_AUDIO_GRAIN * 32) /* 8192 frames, 170 ms */
 

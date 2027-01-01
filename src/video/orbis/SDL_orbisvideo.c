@@ -221,9 +221,8 @@ static void ORBIS_DestroyWindow(_THIS, SDL_Window *window)
 /* App lifecycle: PS button / system UI overlay / background execution       */
 /*****************************************************************************/
 
-/* ⚠ NOT FROM THE SDK HEADER: OpenOrbis 0.5.4's <orbis/SystemService.h> declares both functions as
- * `void f()` and has no status/event types. Layouts as in Sony's SDK (SceSystemServiceStatus: eventNum +
- * five bools + 125 reserved bytes; SceSystemServiceEvent: eventType + an 8192-byte parameter union), with
+/* Declared here and not taken from a header. The layouts (SceSystemServiceStatus: eventNum +
+ * five bools + 125 reserved bytes; SceSystemServiceEvent: eventType + an 8192-byte parameter union) have
  * extra tail room so a layout mistake cannot write past the buffer. Bound through asm labels so these
  * prototypes never clash with the header's. libSceSystemService is already linked (stubs export both).
  *
